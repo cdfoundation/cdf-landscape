@@ -160,31 +160,40 @@ const BODY_ARGS = {
 
 test('commentBody without settings', () => {
   const body = commentBody(BODY_ARGS)
-  assert.ok(body.startsWith(`${MARKER}\n`))
-  assert.match(body, /\[visiting this link\]\(https:\/\/preview\)/)
-  assert.match(body, /for commit aaaaaaa\./)
-  assert.match(body, /uses the settings of the deployed landscape/)
-  assert.doesNotMatch(body, /Ignored/)
+  assert.ok(body.startsWith(`${MARKER}\n### [Preview the changes](https://preview)\n`))
+  assert.match(body, /this pull request at commit aaaaaaa and the settings of the deployed landscape\./)
+  assert.match(body, /link that pull request in this description/)
+  assert.doesNotMatch(body, /depends on/)
+  assert.doesNotMatch(body, /not used/)
 })
 
-test('commentBody with settings, new groups and ignored links', () => {
-  const body = commentBody({
-    ...BODY_ARGS,
-    settings: { ref: `${SETTINGS_REPO}#235`, repo: 'x/y', sha: 'b'.repeat(40) },
-    groups: [{ name: 'DataOps', url: 'https://preview&group=dataops' }],
-    ignored: ['cncf/landscape2-sites#1 is not open'],
-  })
-  assert.match(body, /settings file from cncf\/landscape2-sites#235 at commit bbbbbbb\./)
-  assert.match(body, /adds these groups, which the link above does not open: \[DataOps\]\(https:\/\/preview&group=dataops\)\./)
-  assert.match(body, /\n\n- Ignored: cncf\/landscape2-sites#1 is not open\./)
+const SETTINGS_ARG = { ref: `${SETTINGS_REPO}#235`, repo: 'x/y', sha: 'b'.repeat(40) }
+
+test('commentBody with settings states the dependency first', () => {
+  const body = commentBody({ ...BODY_ARGS, settings: SETTINGS_ARG })
+  const lines = body.split('\n')
+  assert.equal(lines[1], `**This pull request depends on ${SETTINGS_REPO}#235**, which changes \`${SETTINGS_FILE}\`. The landscape looks like this preview only when both are merged.`)
+  assert.equal(lines[3], '### [Preview the changes](https://preview)')
+  assert.match(body, /this pull request at commit aaaaaaa and cncf\/landscape2-sites#235 at commit bbbbbbb\./)
+  assert.doesNotMatch(body, /opens the/)
 })
 
-test('commentBody with settings and no new groups', () => {
+test('commentBody names the group the link opens and links the others', () => {
   const body = commentBody({
     ...BODY_ARGS,
-    settings: { ref: `${SETTINGS_REPO}#235`, repo: 'x/y', sha: 'b'.repeat(40) },
+    settings: SETTINGS_ARG,
+    groups: [
+      { name: 'DataOps', url: 'https://preview&group=dataops' },
+      { name: 'MLOps', url: 'https://preview&group=mlops' },
+    ],
   })
-  assert.doesNotMatch(body, /adds these groups/)
+  assert.match(body, /The link opens the DataOps group, which cncf\/landscape2-sites#235 adds\. It also adds: \[MLOps\]\(https:\/\/preview&group=mlops\)\./)
+  assert.doesNotMatch(body, /\[DataOps\]/)
+})
+
+test('commentBody lists the links that were not used', () => {
+  const body = commentBody({ ...BODY_ARGS, ignored: ['cncf/landscape2-sites#1 is not open'] })
+  assert.match(body, /\n\nLinks to settings pull requests that were not used:\n\n- cncf\/landscape2-sites#1 is not open\.\n/)
 })
 
 // A fake GitHub client. `pulls` maps a settings pull request number to its
@@ -381,9 +390,10 @@ test('run adds the settings overlay and links to new groups', async () => {
   await run({ github, context: CONTEXT, core: fakeCore(), env: ENV })
   const body = github.calls[0][1].body
   const settingsParam = `&overlay-settings=https://raw.githubusercontent.com/someone/landscape2-sites/${'b'.repeat(40)}/cdf/settings.yml`
-  assert.ok(body.includes(`${settingsParam})`), 'main link has the settings overlay and no group')
-  assert.ok(body.includes(`[DataOps](https://landscape.example/?overlay-data=`), 'group link')
-  assert.ok(body.includes(`${settingsParam}&group=dataops)`), 'group link selects the group')
+  assert.match(body, /depends on cncf\/landscape2-sites#235/)
+  assert.ok(body.includes(`### [Preview the changes](https://landscape.example/?overlay-data=`), 'preview link')
+  assert.ok(body.includes(`${settingsParam}&group=dataops)`), 'preview link has the settings and opens the new group')
+  assert.match(body, /opens the DataOps group/)
 })
 
 test('run still comments when the groups cannot be compared', async () => {
@@ -395,6 +405,6 @@ test('run still comments when the groups cannot be compared', async () => {
   await run({ github, context: CONTEXT, core, env: ENV })
   assert.equal(github.calls.length, 1)
   assert.match(github.calls[0][1].body, /overlay-settings/)
-  assert.doesNotMatch(github.calls[0][1].body, /adds these groups/)
+  assert.doesNotMatch(github.calls[0][1].body, /group=|opens the/)
   assert.equal(core.messages[0][0], 'warning')
 })
