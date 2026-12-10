@@ -25,4 +25,5 @@ jobs:
         env:
           NUMBER: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
-        run: echo "Preview requested for pull request #${NUMBER} at ${SHA}"
+        run: |
+          echo "Preview requested for pull request #${NUMBER} at ${SHA}"
