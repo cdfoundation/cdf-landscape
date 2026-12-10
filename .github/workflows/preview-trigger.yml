@@ -14,6 +14,8 @@ on:
       - opened
       - synchronize
       - reopened
+      # The description can link a landscape2-sites settings pull request.
+      - edited
 
 permissions: {}
 
