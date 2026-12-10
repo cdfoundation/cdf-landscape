@@ -1,0 +1,18 @@
+name: Validate
+
+on:
+  merge_group:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  validate-landscape:
+    runs-on: ubuntu-latest
+    name: "Validate landscape.yml file"
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: cncf/landscape2-validate-action@v2.0.1
+        with:
+          target_kind: data
+          target_path: ./landscape.yml
