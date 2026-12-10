@@ -3,6 +3,7 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/preview-trigger.yml': []
     '.github/workflows/preview.yml':
         - 'actions/github-script@v9.0.0'
     '.github/workflows/validate.yml':

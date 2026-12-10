@@ -1,27 +1,29 @@
 name: Preview
 
+# Posts a link to the landscape with the pull request's data and logos
+# applied as an overlay. It starts when the Preview trigger workflow
+# (preview-trigger.yml) completes, and runs the version of this file on
+# main with a token that can comment, so no code from the pull request
+# runs with that token. The pull request is identified from the
+# workflow_run event payload; nothing produced by the trigger run is read.
+on:
+  workflow_run:
+    workflows:
+      - Preview trigger
+    types:
+      - completed
+
 permissions:
   pull-requests: write
 
-on:
-  pull_request_target:
-    branches:
-      - main
-    paths:
-      - 'landscape.yml'
-      - 'hosted_logos/*'
-    types:
-      - opened
-      - synchronize
-      - reopened
-
-# One run at a time per pull request, so two quick pushes cannot both
-# create a comment.
+# One run at a time per pull request branch, so two quick pushes cannot
+# both create a comment.
 concurrency:
-  group: preview-${{ github.event.pull_request.number }}
+  group: preview-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
 
 jobs:
   comment:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@v9.0.0
@@ -29,12 +31,31 @@ jobs:
           LANDSCAPE_URL: 'https://landscape.cd.foundation'
           DATA_FILE: 'landscape.yml'
           LOGOS_PATH: 'hosted_logos'
-          OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
-          REPO: ${{ github.event.pull_request.head.repo.name }}
-          SHA: ${{ github.event.pull_request.head.sha }}
+          OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          REPO: ${{ github.event.workflow_run.head_repository.name }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
         with:
           script: |
-            const { LANDSCAPE_URL, DATA_FILE, LOGOS_PATH, OWNER, REPO, SHA } = process.env
+            const { LANDSCAPE_URL, DATA_FILE, LOGOS_PATH, OWNER, REPO, BRANCH, SHA } = process.env
+
+            // Find the open pull request whose head is this repository,
+            // branch and commit. If the branch has moved on since the
+            // trigger ran, there is no match, and the run for the newer
+            // commit posts the link.
+            const pulls = await github.paginate(github.rest.pulls.list, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              head: `${OWNER}:${BRANCH}`,
+            })
+            const pr = pulls.find(p =>
+              p.head.sha === SHA && p.head.repo?.full_name === `${OWNER}/${REPO}`)
+            if (!pr) {
+              core.info(`No open pull request with head ${OWNER}/${REPO}@${SHA}; nothing to do.`)
+              return
+            }
+
             // Hidden marker that identifies the preview comment on later runs.
             const marker = '<!-- landscape-preview -->'
             const raw = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${SHA}`
@@ -44,7 +65,7 @@ jobs:
             const issue = {
               owner: context.repo.owner,
               repo: context.repo.repo,
-              issue_number: context.issue.number,
+              issue_number: pr.number,
             }
             const comments = await github.paginate(github.rest.issues.listComments, issue)
             const existing = comments.find(c =>

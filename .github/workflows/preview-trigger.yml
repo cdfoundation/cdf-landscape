@@ -1,0 +1,28 @@
+name: Preview trigger
+
+# Runs on pull requests that change the landscape data or logos. It does
+# nothing itself: its completion starts the Preview workflow
+# (preview.yml), which runs from main and posts the preview link.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'landscape.yml'
+      - 'hosted_logos/*'
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions: {}
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record the pull request
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: echo "Preview requested for pull request #${NUMBER} at ${SHA}"
