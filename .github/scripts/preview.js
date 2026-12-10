@@ -91,28 +91,40 @@ function previewUrl ({ landscapeUrl, repo, sha, dataFile, logosPath, settings, s
   return url
 }
 
-// Returns the comment text.
+// Returns the comment text. `url` is the preview link; `groups` ({ name,
+// url }) are the groups the settings change adds, and `url` opens the first
+// of them.
 function commentBody ({ sha, url, settings, settingsRepo, settingsFile, groups, ignored }) {
-  const lines = [
-    MARKER,
-    `You can preview your changes by [visiting this link](${url}).`,
-    '',
-    `This preview is for commit ${sha.substring(0, 7)}. The link is updated on every push to this pull request.`,
-    '',
-  ]
+  const short = value => value.substring(0, 7)
+  const lines = [MARKER]
   if (settings) {
-    lines.push(`It uses the settings file from ${settings.ref} at commit ${settings.sha.substring(0, 7)}. To pick up a newer commit of that pull request, edit this description or push again.`)
+    lines.push(
+      `**This pull request depends on ${settings.ref}**, which changes \`${settingsFile}\`. The landscape looks like this preview only when both are merged.`,
+      '',
+      `### [Preview the changes](${url})`,
+      '',
+    )
     if (groups.length > 0) {
-      const links = groups.map(g => `[${g.name}](${g.url})`).join(', ')
-      lines.push('', `The settings change adds these groups, which the link above does not open: ${links}.`)
+      let text = `The link opens the ${groups[0].name} group, which ${settings.ref} adds.`
+      if (groups.length > 1) {
+        text += ` It also adds: ${groups.slice(1).map(g => `[${g.name}](${g.url})`).join(', ')}.`
+      }
+      lines.push(text, '')
     }
+    lines.push(`The preview uses this pull request at commit ${short(sha)} and ${settings.ref} at commit ${short(settings.sha)}. It is updated on every push to this pull request. To pick up a newer commit of ${settings.ref}, edit this description or push again.`)
   } else {
-    lines.push(`It uses the settings of the deployed landscape. To preview a settings change too, link the ${settingsRepo} pull request that changes \`${settingsFile}\` in this pull request's description.`)
+    lines.push(
+      `### [Preview the changes](${url})`,
+      '',
+      `The preview uses this pull request at commit ${short(sha)} and the settings of the deployed landscape. It is updated on every push to this pull request.`,
+      '',
+      `If this pull request needs a change to \`${settingsFile}\` in ${settingsRepo}, for example to add a group, link that pull request in this description and the preview will include it.`,
+    )
   }
   if (ignored.length > 0) {
-    lines.push('', ...ignored.map(reason => `- Ignored: ${reason}.`))
+    lines.push('', 'Links to settings pull requests that were not used:', '', ...ignored.map(reason => `- ${reason}.`))
   }
-  lines.push('', '> [!NOTE]', ' > This feature is still experimental and may not work as expected in some cases. Please report any issues you find!')
+  lines.push('', '> [!NOTE]', '> The preview is experimental and may not work as expected in some cases. Please report any issues you find.')
   return lines.join('\n')
 }
 
@@ -220,9 +232,11 @@ async function run ({ github, context, core, env }) {
     }
   }
 
+  // The preview link opens the first group the settings change adds, if
+  // any, so the new categories are visible without switching group.
   const body = commentBody({
     sha: SHA,
-    url: previewUrl(urlArgs),
+    url: groups[0]?.url ?? previewUrl(urlArgs),
     settings,
     settingsRepo: SETTINGS_REPO,
     settingsFile: SETTINGS_FILE,
