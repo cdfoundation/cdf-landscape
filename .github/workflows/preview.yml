@@ -12,6 +12,13 @@ on:
       - 'hosted_logos/*'
     types:
       - opened
+      - synchronize
+      - reopened
+
+# One run at a time per pull request, so two quick pushes cannot both
+# create a comment.
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
 
 jobs:
   comment:
@@ -24,15 +31,32 @@ jobs:
           LOGOS_PATH: 'hosted_logos'
           OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
           REPO: ${{ github.event.pull_request.head.repo.name }}
-          REF: ${{ github.event.pull_request.head.ref }}
+          SHA: ${{ github.event.pull_request.head.sha }}
         with:
           script: |
-            const { LANDSCAPE_URL, DATA_FILE, LOGOS_PATH, OWNER, REPO, REF } = process.env
-            const comment = `You can preview your changes by [visiting this link](${LANDSCAPE_URL}/?overlay-data=https://raw.githubusercontent.com/${OWNER}/${REPO}/${REF}/${DATA_FILE}&overlay-logos=https://raw.githubusercontent.com/${OWNER}/${REPO}/${REF}/${LOGOS_PATH}).\n\n> [!NOTE]\n > This feature is still experimental and may not work as expected in some cases. Please report any issues you find!`
+            const { LANDSCAPE_URL, DATA_FILE, LOGOS_PATH, OWNER, REPO, SHA } = process.env
+            // Hidden marker that identifies the preview comment on later runs.
+            const marker = '<!-- landscape-preview -->'
+            const raw = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${SHA}`
+            const url = `${LANDSCAPE_URL}/?overlay-data=${raw}/${DATA_FILE}&overlay-logos=${raw}/${LOGOS_PATH}`
+            const body = `${marker}\nYou can preview your changes by [visiting this link](${url}).\n\nThis preview is for commit ${SHA.substring(0, 7)}. The link is updated on every push to this pull request.\n\n> [!NOTE]\n > This feature is still experimental and may not work as expected in some cases. Please report any issues you find!`
 
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
+            const issue = {
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: comment
-            })
+              issue_number: context.issue.number,
+            }
+            const comments = await github.paginate(github.rest.issues.listComments, issue)
+            const existing = comments.find(c =>
+              c.user?.login === 'github-actions[bot]' && c.body?.includes(marker))
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              })
+            } else {
+              await github.rest.issues.createComment({ ...issue, body })
+            }
