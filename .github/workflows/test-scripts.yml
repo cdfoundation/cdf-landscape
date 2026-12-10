@@ -1,0 +1,29 @@
+name: Test scripts
+
+# Runs the unit tests for the scripts the workflows use, when a pull
+# request changes them.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/scripts/**'
+      - '.github/workflows/test-scripts.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6.5.0
+        with:
+          # The Node.js version actions/github-script@v9 runs on.
+          node-version: 24
+      - name: Run the unit tests
+        run: |
+          node --test '.github/scripts/*.test.js'
