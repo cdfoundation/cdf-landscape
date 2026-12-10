@@ -5,7 +5,11 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/preview-trigger.yml': []
     '.github/workflows/preview.yml':
+        - 'actions/checkout@v7.0.1'
         - 'actions/github-script@v9.0.0'
+    '.github/workflows/test-scripts.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v6.5.0'
     '.github/workflows/validate.yml':
         - 'actions/checkout@v7.0.1'
         - 'cncf/landscape2-validate-action@v2.0.1'
@@ -20,6 +24,11 @@ dependencies:
         commit: 'sha1-3a2844b7e9c422d3c10d287c895573f7108da1b3'
         owner_id: 44036562
         repo_id: 205262760
+    'actions/setup-node@v6.5.0':
+        ref: 'v6.5.0'
+        commit: 'sha1-249970729cb0ef3589644e2896645e5dc5ba9c38'
+        owner_id: 44036562
+        repo_id: 189476904
     'cncf/landscape2-validate-action@v2.0.1':
         ref: 'v2.0.1'
         commit: 'sha1-6381e8747c73412e638670807b402ef2b863e9f8'

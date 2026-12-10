@@ -9,7 +9,10 @@ name: Preview
 #
 # When the pull request description links an open pull request in
 # cncf/landscape2-sites that changes cdf/settings.yml, the link also
-# applies that settings file as an overlay.
+# applies that settings file as an overlay, and the comment links each
+# group that the settings change adds.
+#
+# The logic is in .github/scripts/preview.js, tested by preview.test.js.
 on:
   workflow_run:
     workflows:
@@ -18,6 +21,7 @@ on:
       - completed
 
 permissions:
+  contents: read
   pull-requests: write
 
 # One run at a time per pull request branch, so two quick pushes cannot
@@ -30,6 +34,12 @@ jobs:
     if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
+      # For workflow_run, this checks out the latest commit on main, never
+      # the pull request's code.
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - uses: actions/github-script@v9.0.0
         env:
           LANDSCAPE_URL: 'https://landscape.cd.foundation'
@@ -43,106 +53,5 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
         with:
           script: |
-            const { LANDSCAPE_URL, DATA_FILE, LOGOS_PATH, SETTINGS_REPO, SETTINGS_FILE, OWNER, REPO, BRANCH, SHA } = process.env
-
-            // Find the open pull request whose head is this repository,
-            // branch and commit. If the branch has moved on since the
-            // trigger ran, there is no match, and the run for the newer
-            // commit posts the link.
-            const pulls = await github.paginate(github.rest.pulls.list, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              head: `${OWNER}:${BRANCH}`,
-            })
-            const pr = pulls.find(p =>
-              p.head.sha === SHA && p.head.repo?.full_name === `${OWNER}/${REPO}`)
-            if (!pr) {
-              core.info(`No open pull request with head ${OWNER}/${REPO}@${SHA}; nothing to do.`)
-              return
-            }
-
-            // Settings overlay. The description can link a pull request in
-            // the landscape2-sites repository that changes this landscape's
-            // settings file. Only the pull request number is taken from the
-            // description; the settings URL comes from that pull request's
-            // head, read through the API.
-            const [settingsOwner, settingsRepo] = SETTINGS_REPO.split('/')
-            const linkPattern = new RegExp(
-              `https://github\\.com/${SETTINGS_REPO.replace('.', '\\.')}/pull/(\\d+)`, 'g')
-            const linked = [...new Set(
-              [...(pr.body ?? '').matchAll(linkPattern)].map(m => Number(m[1])))]
-            const usable = []
-            const ignored = []
-            for (const number of linked.slice(0, 5)) {
-              const ref = `${SETTINGS_REPO}#${number}`
-              try {
-                const { data: sp } = await github.rest.pulls.get({
-                  owner: settingsOwner, repo: settingsRepo, pull_number: number })
-                if (sp.state !== 'open') { ignored.push(`${ref} is not open`); continue }
-                if (!sp.head.repo) { ignored.push(`${ref} has no head repository`); continue }
-                const files = await github.paginate(github.rest.pulls.listFiles, {
-                  owner: settingsOwner, repo: settingsRepo, pull_number: number })
-                if (!files.some(f => f.filename === SETTINGS_FILE)) {
-                  ignored.push(`${ref} does not change ${SETTINGS_FILE}`)
-                  continue
-                }
-                usable.push({ ref, repo: sp.head.repo.full_name, sha: sp.head.sha })
-              } catch (error) {
-                ignored.push(`${ref} could not be read (${error.status ?? error.message})`)
-              }
-            }
-            if (linked.length > 5) {
-              ignored.push(`only the first 5 linked ${SETTINGS_REPO} pull requests were checked`)
-            }
-            let settings
-            if (usable.length === 1) {
-              settings = usable[0]
-            } else if (usable.length > 1) {
-              ignored.push(`${usable.map(u => u.ref).join(', ')} all change ${SETTINGS_FILE}; link only one to use its settings`)
-            }
-
-            // Hidden marker that identifies the preview comment on later runs.
-            const marker = '<!-- landscape-preview -->'
-            const raw = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${SHA}`
-            let url = `${LANDSCAPE_URL}/?overlay-data=${raw}/${DATA_FILE}&overlay-logos=${raw}/${LOGOS_PATH}`
-            if (settings) {
-              url += `&overlay-settings=https://raw.githubusercontent.com/${settings.repo}/${settings.sha}/${SETTINGS_FILE}`
-            }
-            const lines = [
-              marker,
-              `You can preview your changes by [visiting this link](${url}).`,
-              '',
-              `This preview is for commit ${SHA.substring(0, 7)}. The link is updated on every push to this pull request.`,
-              '',
-            ]
-            if (settings) {
-              lines.push(`It uses the settings file from ${settings.ref} at commit ${settings.sha.substring(0, 7)}. To pick up a newer commit of that pull request, edit this description or push again.`)
-            } else {
-              lines.push(`It uses the settings of the deployed landscape. To preview a settings change too, link the ${SETTINGS_REPO} pull request that changes \`${SETTINGS_FILE}\` in this pull request's description.`)
-            }
-            if (ignored.length > 0) {
-              lines.push('', ...ignored.map(reason => `- Ignored: ${reason}.`))
-            }
-            lines.push('', '> [!NOTE]', ' > This feature is still experimental and may not work as expected in some cases. Please report any issues you find!')
-            const body = lines.join('\n')
-
-            const issue = {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: pr.number,
-            }
-            const comments = await github.paginate(github.rest.issues.listComments, issue)
-            const existing = comments.find(c =>
-              c.user?.login === 'github-actions[bot]' && c.body?.includes(marker))
-
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existing.id,
-                body,
-              })
-            } else {
-              await github.rest.issues.createComment({ ...issue, body })
-            }
+            const { run } = require('./.github/scripts/preview.js')
+            await run({ github, context, core, env: process.env })
