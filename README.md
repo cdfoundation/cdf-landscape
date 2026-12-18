@@ -1,7 +1,5 @@
 # Continuous Delivery Foundation Landscape
 
-[![Netlify Status](https://api.netlify.com/api/v1/badges/38f97d3e-ec09-4de5-aa53-49f9e5c3eabb/deploy-status)](https://app.netlify.com/sites/cdf-landscape/deploys)
-
 ![CDF Landscape Logo](https://github.com/cdfoundation/artwork/blob/main/cdf/other/landscape/cdf-landscape-horizontal-color-logo.svg)
 
 - [CDF Landscape](#cloud-native-landscape)
@@ -18,7 +16,6 @@
   * [License](#license)
   * [Formats](#formats)
   * [Vulnerability reporting](#vulnerability-reporting)
-  * [Adjusting the Landscape View](#adjusting-the-landscape-view)
 
 This landscape is intended as a map to explore various tools and services that support a continuous delivery-oriented software environment from individual process steps to full pipeline orchestration. It is modeled after the Cloud Native Computing Foundation (CNCF) [landscape](https://landscape.cncf.io) and based on the same open source code.
 
@@ -45,7 +42,7 @@ The DataOps tools curated by the [CDF DataOps Initiative](https://github.com/cdf
 
 If you think your project should be included, please open a PR to add it to [landscape.yml](landscape.yml). It is necessary to include a logo in the PR. For the logo, upload an SVG to the `hosted_logos` directory and reference it there.
 
-Netlify will generate a staging server for you to preview your updates. Please check that the logo and information appear correctly and then add `LGTM` to the pull request confirming your review and requesting a merge.
+A GitHub Actions workflow will add a comment to the pull request with a link to preview your updates. Please check that the logo and information appear correctly and then add `LGTM` to the pull request confirming your review and requesting a merge.
 
 ## Pull Request Approvals
 
@@ -77,13 +74,13 @@ To edit the landscape, it's not necessary to install and run the app locally.
 
 1. You can edit [landscape.yml](landscape.yml) via the GitHub web interface.
 2. To add a new card, fork and clone this repo to have a local copy, make changes to [landscape.yml](landscape.yml), add the required SVG to the `hosted_logos` directory, and create a PR.
-Netlify will generate a staging server for you to preview your changes. After about 10 minutes, a link will be added to your PR for you to preview your updates. Please check that the logo and information appear correctly.
+A GitHub Actions workflow will add a comment to your PR with a link to preview your changes. Please check that the logo and information appear correctly.
 
 If desired, you can install and run the landscape app locally with the [install directions](INSTALL.md).
 
 ## Corrections
 
-Please open a pull request with edits to [landscape.yml](landscape.yml). The file [processed_landscape.yml](processed_landscape.yml) is generated and so should never be edited directly.
+Please open a pull request with edits to [landscape.yml](landscape.yml).
 
 If the error is with data from [Crunchbase](https://www.crunchbase.com/) you should open an account there and edit the data. If you don't like a project description, edit it in GitHub. If your project isn't showing the license correctly, you may need to paste the unmodified text of the license into a LICENSE file at the root of your project in GitHub, in order for GitHub to serve the license information correctly.
 
@@ -95,8 +92,6 @@ The canonical source for all data is [landscape.yml](landscape.yml). Once a day,
 * Funding info from [Crunchbase](https://www.crunchbase.com/)
 * Market cap data from Yahoo Finance
 * CII Best Practices Badge [data](https://bestpractices.coreinfrastructure.org/)
-
-The update server enhances the source data with the fetched data and saves the result in [processed_landscape.yml](processed_landscape.yml). The app loads a JSON representation of processed_landscape.yml to display data.
 
 ## Best Practices Badge
 
@@ -129,26 +124,3 @@ The CDF Landscape is available in these formats:
 ## Issue and Vulnerability reporting
 
 Please open an [issue](https://github.com/cdfoundation/cdf-landscape/issues/new) or, for sensitive information, email info@cd.foundation. Original source code inquiries: info@cncf.io
-
-## Adjusting the Landscape View
-The file [settings.yml](settings.yml) describes the key elements of a landscape big picture.
-It specifies where to put these sections: CI & Pipeline Orchestration, Continuous Automation, Config & Library Management, Infrastructure Deployments, Container Registry and Image Build,
-DevSecOps & Monitoring, Change and Defect Management, Protocols and Messaging, CDF Members.
-Also it specifies where to locate the link to the serverless preview and an info with a QR code.
-
-All these elements should have `top`, `left`, `width` and `height` properties to
-position them.
-Properties `rows` and `cols` specify how many columns or rows we expect in a
-given horizontal or vertical section.
-The `fit_width` property is used to get rid of extra space on the right of a section.
-
-When we see that those elements can not fit the sections, we need to either increase
-the width of all the horizontal sections, or increase height and amount of rows
-in a single horizontal section and adjust the position of sections below.
-
-Beside that, we have to adjust the width of a parent div (1620), the width in a
-`src/components/BigPicture/FullscreenLandscape.js` (1640) and the width in a
-`tools/renderLandscape.js` (6560, because of x4 zoom and margins)
-
-Sometimes the total height is changed too, then we need to adjust the height the
-same way as we adjust the width.
